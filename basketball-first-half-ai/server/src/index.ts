@@ -1,0 +1,8 @@
+import 'dotenv/config'; import express from 'express'; import cors from 'cors';
+import { z } from 'zod'; import { predict } from './model';
+const app=express(); app.use(cors()); app.use(express.json());
+app.get('/api/status',(_req,res)=>res.json({ok:true,provider:process.env.SPORTS_API_PROVIDER||null,configured:Boolean(process.env.SPORTS_API_BASE_URL&&process.env.SPORTS_API_KEY),message:process.env.SPORTS_API_BASE_URL&&process.env.SPORTS_API_KEY?'Credenciais configuradas; falta validar o contrato específico do fornecedor.':'API desconfigurada. Configure um fornecedor autorizado em Secrets.'}));
+app.get('/api/games',(_req,res)=>res.status(503).json({error:'Dados NBA indisponíveis: nenhum fornecedor de dados foi configurado e validado.',games:[]}));
+const team=z.object({name:z.string().min(1),recentFirstHalfFor:z.array(z.number().positive()).min(5),recentFirstHalfAgainst:z.array(z.number().positive()).min(5),homeAway:z.enum(['home','away']),pace:z.number().positive().optional(),offensiveRating:z.number().positive().optional(),defensiveRating:z.number().positive().optional()});
+app.post('/api/predict',(req,res)=>{const schema=z.object({home:team,away:team,line:z.number().optional()});const parsed=schema.safeParse(req.body);if(!parsed.success)return res.status(400).json({error:'Dados inválidos. São necessários pelo menos 5 resultados de primeira parte por equipa.',details:parsed.error.flatten()});try{return res.json(predict(parsed.data));}catch(e){return res.status(422).json({error:e instanceof Error?e.message:'Não foi possível calcular.'});}});
+const port=Number(process.env.PORT||3000); app.listen(port,'0.0.0.0',()=>console.log(`API disponível na porta ${port}`));
